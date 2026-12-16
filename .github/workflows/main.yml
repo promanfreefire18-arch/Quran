@@ -54,6 +54,53 @@ jobs:
               raise SystemExit('Android app Gradle file not found')
           PY
 
+      - name: Enable Android core library desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          kts = Path('android/app/build.gradle.kts')
+          groovy = Path('android/app/build.gradle')
+
+          if kts.exists():
+              p = kts
+              s = p.read_text()
+              if 'isCoreLibraryDesugaringEnabled' not in s:
+                  s, count = re.subn(
+                      r'(compileOptions\\s*\\{)',
+                      r'\\1\\n        isCoreLibraryDesugaringEnabled = true',
+                      s, count=1)
+                  if count != 1:
+                      raise SystemExit('Could not find compileOptions in build.gradle.kts')
+              dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if 'desugar_jdk_libs' not in s:
+                  if 'dependencies {' in s:
+                      s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+                  else:
+                      s += '\\ndependencies {\\n    ' + dep + '\\n}\\n'
+              p.write_text(s)
+          elif groovy.exists():
+              p = groovy
+              s = p.read_text()
+              if 'coreLibraryDesugaringEnabled' not in s:
+                  s, count = re.subn(
+                      r'(compileOptions\\s*\\{)',
+                      r'\\1\\n        coreLibraryDesugaringEnabled true',
+                      s, count=1)
+                  if count != 1:
+                      raise SystemExit('Could not find compileOptions in build.gradle')
+              dep = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+              if 'desugar_jdk_libs' not in s:
+                  if 'dependencies {' in s:
+                      s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+                  else:
+                      s += '\\ndependencies {\\n    ' + dep + '\\n}\\n'
+              p.write_text(s)
+          else:
+              raise SystemExit('Android app Gradle file not found')
+          PY
+
       - name: Set Android app display name
         run: |
           sed -i 's/android:label="[^"]*"/android:label="Quran"/' android/app/src/main/AndroidManifest.xml
