@@ -1,0 +1,97 @@
+name: Build Quran APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name quran .
+
+      - name: Configure Android 8 to 16 compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_kts = Path('android/app/build.gradle.kts')
+          gradle_groovy = Path('android/app/build.gradle')
+          if gradle_kts.exists():
+              p = gradle_kts
+              s = p.read_text()
+              s = s.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+              s = s.replace('minSdk = flutter.minSdkVersion', 'minSdk = 26')
+              s = s.replace('targetSdk = flutter.targetSdkVersion', 'targetSdk = 36')
+              p.write_text(s)
+          elif gradle_groovy.exists():
+              p = gradle_groovy
+              s = p.read_text()
+              s = s.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
+              s = s.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 26')
+              s = s.replace('targetSdkVersion flutter.targetSdkVersion', 'targetSdkVersion 36')
+              p.write_text(s)
+          else:
+              raise SystemExit('Android app Gradle file not found')
+          PY
+
+      - name: Set Android app display name
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="Quran"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Add Android network and notification permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text()
+          permissions = [
+              'android.permission.INTERNET',
+              'android.permission.POST_NOTIFICATIONS',
+          ]
+          for permission in permissions:
+              line = f'    <uses-permission android:name="{permission}" />\n'
+              if permission not in text:
+                  text = text.replace('<application', line + '    <application', 1)
+          manifest.write_text(text)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Remove generated placeholder test
+        run: rm -rf test
+
+      - name: Check Dart code
+        run: flutter analyze --no-pub
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quran-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+          
