@@ -1399,25 +1399,67 @@ class _RamadanPageState extends State<RamadanPage> {
       );
 }
 
+
 class DuaItem {
   final String title;
+  final String description;
+  final String surahName;
   final int surah;
   final int ayah;
-  const DuaItem(this.title, this.surah, this.ayah);
+
+  const DuaItem(
+    this.title,
+    this.description,
+    this.surahName,
+    this.surah,
+    this.ayah,
+  );
 }
 
 class DuaPage extends StatelessWidget {
   const DuaPage({super.key});
 
   static const items = [
-    DuaItem('Our Lord, give us good in this world and the Hereafter', 2, 201),
-    DuaItem('Our Lord, do not let our hearts deviate', 3, 8),
-    DuaItem('Our Lord, we have believed, so forgive us', 3, 16),
-    DuaItem('Our Lord, we have wronged ourselves', 7, 23),
-    DuaItem('My Lord, make me an establisher of prayer', 14, 40),
-    DuaItem('My Lord, expand for me my chest', 20, 25),
-    DuaItem('Our Lord, grant us from our spouses and offspring comfort', 25, 74),
-    DuaItem('Our Lord, perfect for us our light and forgive us', 66, 8),
+    DuaItem(
+      'দুনিয়া ও আখিরাতের কল্যাণের দোয়া',
+      'দুনিয়া ও পরকালের মঙ্গল কামনায়',
+      'আল-বাকারা', 2, 201,
+    ),
+    DuaItem(
+      'অন্তরকে সঠিক পথে রাখার দোয়া',
+      'হেদায়েত পাওয়ার পর অন্তর যেন বিচ্যুত না হয়',
+      'আলে ইমরান', 3, 8,
+    ),
+    DuaItem(
+      'ক্ষমা ও জাহান্নাম থেকে মুক্তির দোয়া',
+      'ঈমানের সঙ্গে ক্ষমা ও আখিরাতের মুক্তি চেয়ে',
+      'আলে ইমরান', 3, 16,
+    ),
+    DuaItem(
+      'নিজের ভুলের জন্য ক্ষমার দোয়া',
+      'ভুল স্বীকার করে আল্লাহর কাছে ক্ষমা চাওয়া',
+      'আল-আ‘রাফ', 7, 23,
+    ),
+    DuaItem(
+      'নামাজ কায়েম রাখার দোয়া',
+      'নিজে ও পরিবারকে নামাজের ওপর প্রতিষ্ঠিত রাখার জন্য',
+      'ইবরাহিম', 14, 40,
+    ),
+    DuaItem(
+      'কাজ সহজ করার দোয়া',
+      'অন্তর প্রশস্ত ও কাজ সহজ করার জন্য',
+      'ত্বা-হা', 20, 25,
+    ),
+    DuaItem(
+      'পরিবারের কল্যাণের দোয়া',
+      'পরিবার ও সন্তানদের কল্যাণ কামনায়',
+      'আল-ফুরকান', 25, 74,
+    ),
+    DuaItem(
+      'নূর পূর্ণতা ও ক্ষমার দোয়া',
+      'আল্লাহর কাছে নূর পূর্ণ করা ও ক্ষমা চেয়ে',
+      'আত-তাহরীম', 66, 8,
+    ),
   ];
 
   @override
@@ -1426,10 +1468,11 @@ class DuaPage extends StatelessWidget {
         children: [
           const Card(
             child: ListTile(
-              leading: Icon(Icons.menu_book, color: green),
-              title: Text('Quranic duas'),
+              leading: Icon(Icons.favorite, color: green),
+              title: Text('কুরআনের নির্বাচিত দোয়া'),
               subtitle: Text(
-                  'Each Arabic text and Bengali meaning is loaded from the Quran text service and shown with its Surah and Ayah reference.'),
+                'প্রতিটি দোয়ার নাম, উদ্দেশ্য, আরবি, বাংলা অর্থ ও অডিও এখানে পাওয়া যাবে।',
+              ),
             ),
           ),
           for (final item in items)
@@ -1440,6 +1483,7 @@ class DuaPage extends StatelessWidget {
 
 class DuaCard extends StatefulWidget {
   final DuaItem item;
+
   const DuaCard({super.key, required this.item});
 
   @override
@@ -1447,154 +1491,195 @@ class DuaCard extends StatefulWidget {
 }
 
 class _DuaCardState extends State<DuaCard> {
-  late Future<List<dynamic>> future = Api.getJson(
-    '${Api.quran}/ayah/${widget.item.surah}:${widget.item.ayah}/editions/quran-uthmani,bn.bengali',
-  ).then((json) => json['data'] as List<dynamic>);
+  static final AudioPlayer _player = AudioPlayer();
+  static int? _activeAyah;
+
+  late Future<List<dynamic>> future = _loadDua();
+
+  Future<List<dynamic>> _loadDua() async {
+    final json = await Api.getJson(
+      '${Api.quran}/ayah/${widget.item.surah}:${widget.item.ayah}/editions/quran-uthmani,bn.bengali',
+    );
+    return json['data'] as List<dynamic>;
+  }
+
+  Future<void> _playAudio(int globalNumber) async {
+    try {
+      if (_activeAyah == globalNumber && _player.playing) {
+        await _player.pause();
+        return;
+      }
+
+      if (_activeAyah == globalNumber &&
+          _player.processingState != ProcessingState.idle) {
+        unawaited(_player.play());
+        return;
+      }
+
+      _activeAyah = globalNumber;
+
+      await _player.setUrl(
+        'https://cdn.islamic.network/quran/audio/64/ar.alafasy/$globalNumber.mp3',
+      );
+
+      unawaited(_player.play());
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('অডিও চালানো যাচ্ছে না। ইন্টারনেট পরীক্ষা করো।'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopAudio() async {
+    await _player.stop();
+    _activeAyah = null;
+    if (mounted) setState(() {});
+  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
-        future: future,
-        builder: (context, snap) {
-          if (snap.hasError) {
-            return Card(
-              child: ListTile(
-                title: Text(widget.item.title),
-                subtitle: Text(
-                    'Quran ${widget.item.surah}:${widget.item.ayah} • Could not load text'),
-              ),
-            );
-          }
-          if (!snap.hasData) {
-            return const Card(
-              child: Padding(
-                padding: EdgeInsets.all(18),
-                child: LinearProgressIndicator(),
-              ),
-            );
-          }
-          final ar = snap.data!.firstWhere(
-              (e) => e['edition']['identifier'] == 'quran-uthmani');
-          final bn = snap.data!.firstWhere(
-              (e) => e['edition']['identifier'] == 'bn.bengali');
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<dynamic>>(
+      future: future,
+      builder: (context, snap) {
+        if (snap.hasError) {
           return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(widget.item.title,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(
-                    "${ar['text']}",
-                    textAlign: TextAlign.right,
-                    textDirection: TextDirection.rtl,
-                    style: const TextStyle(
-                        fontSize: 24, height: 1.8, color: darkGreen),
-                  ),
-                  const SizedBox(height: 8),
-                  Text("${bn['text']}",
-                      style: const TextStyle(fontSize: 15, height: 1.6)),
-                  const SizedBox(height: 8),
-                  Text('Quran ${widget.item.surah}:${widget.item.ayah}',
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.black54)),
-                ],
+            child: ListTile(
+              title: Text(widget.item.title),
+              subtitle: const Text('দোয়ার তথ্য লোড হয়নি।'),
+              trailing: IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: () {
+                  setState(() => future = _loadDua());
+                },
               ),
             ),
           );
-        },
-      );
-}
+        }
 
-class SettingsPage extends StatelessWidget {
-  final Locale locale;
-  final ValueChanged<String> onLocale;
-  const SettingsPage(
-      {super.key, required this.locale, required this.onLocale});
-
-  @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.language, color: green),
-              title: Text('App language'),
-              subtitle: Text(
-                  'The first launch follows your phone language. You can change it here.'),
+        if (!snap.hasData) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: LinearProgressIndicator(),
             ),
-          ),
-          RadioListTile<String>(
-            value: 'bn',
-            groupValue: locale.languageCode,
-            title: const Text('বাংলা'),
-            onChanged: (v) {
-              if (v != null) onLocale(v);
-            },
-          ),
-          RadioListTile<String>(
-            value: 'en',
-            groupValue: locale.languageCode,
-            title: const Text('English'),
-            onChanged: (v) {
-              if (v != null) onLocale(v);
-            },
-          ),
-          RadioListTile<String>(
-            value: 'ar',
-            groupValue: locale.languageCode,
-            title: const Text('العربية'),
-            onChanged: (v) {
-              if (v != null) onLocale(v);
-            },
-          ),
-          const Divider(),
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.privacy_tip_outlined, color: green),
-              title: Text('Privacy'),
-              subtitle: Text(
-                  'No account, ads, analytics SDK or paid subscription is included. Internet is used to load Quran, audio and prayer data.'),
-            ),
-          ),
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.info_outline, color: green),
-              title: Text('Important note'),
-              subtitle: Text(
-                  'Prayer times are estimates. Quran translations and audio are provided by third-party services; attribution and current redistribution terms should be checked before public release.'),
-            ),
-          ),
-        ],
-      );
-}
+          );
+        }
 
-class ErrorPanel extends StatelessWidget {
-  final String message;
-  final VoidCallback? onRetry;
-  const ErrorPanel({super.key, required this.message, this.onRetry});
+        final ar = snap.data!.firstWhere(
+          (e) => e['edition']['identifier'] == 'quran-uthmani',
+        );
 
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off, size: 44, color: Colors.grey),
-              const SizedBox(height: 12),
-              Text(message, textAlign: TextAlign.center),
-              if (onRetry != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Try again'),
+        final bn = snap.data!.firstWhere(
+          (e) => e['edition']['identifier'] == 'bn.bengali',
+        );
+
+        final globalNumber = ar['number'] as int;
+
+        return Card(
+          margin: const EdgeInsets.symmetric(vertical: 7),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.item.title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: darkGreen,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  widget.item.description,
+                  style: const TextStyle(
+                    color: Colors.black54,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'সূরা ${widget.item.surahName} • আয়াত ${widget.item.ayah}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: green,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Divider(height: 24),
+                Text(
+                  '${ar['text']}',
+                  textAlign: TextAlign.right,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    fontSize: 25,
+                    height: 1.9,
+                    color: darkGreen,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'বাংলা অর্থ',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${bn['text']}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.8,
+                  ),
+                ),
+                const Divider(height: 24),
+                const Text(
+                  'তিলাওয়াত • Mishary Rashid Alafasy',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.black54,
+                  ),
+                ),
+                StreamBuilder<PlayerState>(
+                  stream: _player.playerStateStream,
+                  builder: (context, state) {
+                    final isThisAudio = _activeAyah == globalNumber;
+                    final isPlaying =
+                        isThisAudio && (state.data?.playing ?? false);
+
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _playAudio(globalNumber),
+                            icon: Icon(
+                              isPlaying
+                                  ? Icons.pause
+                                  : Icons.play_arrow,
+                            ),
+                            label: Text(
+                              isPlaying ? 'Pause' : 'Play',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          tooltip: 'Stop audio',
+                          onPressed: isThisAudio ? _stopAudio : null,
+                          icon: const Icon(Icons.stop_circle_outlined),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
-            ],
+            ),
           ),
-        ),
-      );
+        );
+      },
+    );
+  }
 }
