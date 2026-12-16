@@ -422,7 +422,7 @@ class HomePage extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(tr(context, item.$5, item.$6, item.$7)),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => onNavigate(item.$4),
+              onTap: () => onNavigate(item.$8),
             ),
           ),
         const Padding(
