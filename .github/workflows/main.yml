@@ -58,45 +58,69 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           kts = Path('android/app/build.gradle.kts')
           groovy = Path('android/app/build.gradle')
 
           if kts.exists():
-              p = kts
-              s = p.read_text()
-              if 'isCoreLibraryDesugaringEnabled' not in s:
-                  s, count = re.subn(
-                      r'(compileOptions\\s*\\{)',
-                      r'\\1\\n        isCoreLibraryDesugaringEnabled = true',
-                      s, count=1)
-                  if count != 1:
-                      raise SystemExit('Could not find compileOptions in build.gradle.kts')
-              dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
-              if 'desugar_jdk_libs' not in s:
-                  if 'dependencies {' in s:
-                      s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+              path = kts
+              text = path.read_text()
+              if 'isCoreLibraryDesugaringEnabled' not in text:
+                  if 'compileOptions {' in text:
+                      text = text.replace(
+                          'compileOptions {',
+                          'compileOptions {\\n        isCoreLibraryDesugaringEnabled = true',
+                          1
+                      )
+                  elif 'android {' in text:
+                      text = text.replace(
+                          'android {',
+                          'android {\\n    compileOptions {\\n        isCoreLibraryDesugaringEnabled = true\\n    }',
+                          1
+                      )
                   else:
-                      s += '\\ndependencies {\\n    ' + dep + '\\n}\\n'
-              p.write_text(s)
+                      raise SystemExit('Could not find android block in build.gradle.kts')
+              dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if 'desugar_jdk_libs' not in text:
+                  if 'dependencies {' in text:
+                      text = text.replace(
+                          'dependencies {',
+                          'dependencies {\\n    ' + dependency,
+                          1
+                      )
+                  else:
+                      text += '\\ndependencies {\\n    ' + dependency + '\\n}\\n'
+              path.write_text(text)
+
           elif groovy.exists():
-              p = groovy
-              s = p.read_text()
-              if 'coreLibraryDesugaringEnabled' not in s:
-                  s, count = re.subn(
-                      r'(compileOptions\\s*\\{)',
-                      r'\\1\\n        coreLibraryDesugaringEnabled true',
-                      s, count=1)
-                  if count != 1:
-                      raise SystemExit('Could not find compileOptions in build.gradle')
-              dep = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
-              if 'desugar_jdk_libs' not in s:
-                  if 'dependencies {' in s:
-                      s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+              path = groovy
+              text = path.read_text()
+              if 'coreLibraryDesugaringEnabled' not in text:
+                  if 'compileOptions {' in text:
+                      text = text.replace(
+                          'compileOptions {',
+                          'compileOptions {\\n        coreLibraryDesugaringEnabled true',
+                          1
+                      )
+                  elif 'android {' in text:
+                      text = text.replace(
+                          'android {',
+                          'android {\\n    compileOptions {\\n        coreLibraryDesugaringEnabled true\\n    }',
+                          1
+                      )
                   else:
-                      s += '\\ndependencies {\\n    ' + dep + '\\n}\\n'
-              p.write_text(s)
+                      raise SystemExit('Could not find android block in build.gradle')
+              dependency = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+              if 'desugar_jdk_libs' not in text:
+                  if 'dependencies {' in text:
+                      text = text.replace(
+                          'dependencies {',
+                          'dependencies {\\n    ' + dependency,
+                          1
+                      )
+                  else:
+                      text += '\\ndependencies {\\n    ' + dependency + '\\n}\\n'
+              path.write_text(text)
           else:
               raise SystemExit('Android app Gradle file not found')
           PY
