@@ -69,27 +69,25 @@ jobs:
                   if 'compileOptions {' in text:
                       text = text.replace(
                           'compileOptions {',
-                          'compileOptions {\\n        isCoreLibraryDesugaringEnabled = true',
-                          1
-                      )
-                  elif 'android {' in text:
-                      text = text.replace(
-                          'android {',
-                          'android {\\n    compileOptions {\\n        isCoreLibraryDesugaringEnabled = true\\n    }',
+                          'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
                           1
                       )
                   else:
-                      raise SystemExit('Could not find android block in build.gradle.kts')
+                      text = text.replace(
+                          'android {',
+                          'android {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }',
+                          1
+                      )
               dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
               if 'desugar_jdk_libs' not in text:
                   if 'dependencies {' in text:
                       text = text.replace(
                           'dependencies {',
-                          'dependencies {\\n    ' + dependency,
+                          'dependencies {\n    ' + dependency,
                           1
                       )
                   else:
-                      text += '\\ndependencies {\\n    ' + dependency + '\\n}\\n'
+                      text += '\ndependencies {\n    ' + dependency + '\n}\n'
               path.write_text(text)
 
           elif groovy.exists():
@@ -99,27 +97,25 @@ jobs:
                   if 'compileOptions {' in text:
                       text = text.replace(
                           'compileOptions {',
-                          'compileOptions {\\n        coreLibraryDesugaringEnabled true',
-                          1
-                      )
-                  elif 'android {' in text:
-                      text = text.replace(
-                          'android {',
-                          'android {\\n    compileOptions {\\n        coreLibraryDesugaringEnabled true\\n    }',
+                          'compileOptions {\n        coreLibraryDesugaringEnabled true',
                           1
                       )
                   else:
-                      raise SystemExit('Could not find android block in build.gradle')
+                      text = text.replace(
+                          'android {',
+                          'android {\n    compileOptions {\n        coreLibraryDesugaringEnabled true\n    }',
+                          1
+                      )
               dependency = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
               if 'desugar_jdk_libs' not in text:
                   if 'dependencies {' in text:
                       text = text.replace(
                           'dependencies {',
-                          'dependencies {\\n    ' + dependency,
+                          'dependencies {\n    ' + dependency,
                           1
                       )
                   else:
-                      text += '\\ndependencies {\\n    ' + dependency + '\\n}\\n'
+                      text += '\ndependencies {\n    ' + dependency + '\n}\n'
               path.write_text(text)
           else:
               raise SystemExit('Android app Gradle file not found')
