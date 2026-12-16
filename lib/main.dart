@@ -1399,6 +1399,123 @@ class _RamadanPageState extends State<RamadanPage> {
       );
 }
 
+class ErrorPanel extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const ErrorPanel({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              size: 48,
+              color: green,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try Again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsPage extends StatelessWidget {
+  final Locale locale;
+  final ValueChanged<String> onLocale;
+
+  const SettingsPage({
+    super.key,
+    required this.locale,
+    required this.onLocale,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Card(
+          child: ListTile(
+            leading: Icon(Icons.settings, color: green),
+            title: Text('Settings'),
+            subtitle: Text('Quran app settings'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'App Language',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                RadioListTile<String>(
+                  title: const Text('বাংলা'),
+                  value: 'bn',
+                  groupValue: locale.languageCode,
+                  onChanged: (value) {
+                    if (value != null) onLocale(value);
+                  },
+                ),
+                RadioListTile<String>(
+                  title: const Text('English'),
+                  value: 'en',
+                  groupValue: locale.languageCode,
+                  onChanged: (value) {
+                    if (value != null) onLocale(value);
+                  },
+                ),
+                RadioListTile<String>(
+                  title: const Text('العربية'),
+                  value: 'ar',
+                  groupValue: locale.languageCode,
+                  onChanged: (value) {
+                    if (value != null) onLocale(value);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Card(
+          child: ListTile(
+            leading: Icon(Icons.menu_book, color: green),
+            title: Text('Quran'),
+            subtitle: Text('Free Islamic app • No advertisements'),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class DuaItem {
   final String title;
