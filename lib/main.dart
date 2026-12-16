@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -97,6 +98,25 @@ class Api {
 
   static Future<List<dynamic>> surahs() async {
     final json = await getJson('$quran/surah');
+    return json['data'] as List<dynamic>;
+  }
+
+  // QuranCloud page endpoint: Madani Mushaf pagination (604 pages).
+  static Future<List<dynamic>> mushafPage(int page) async {
+    final json = await getJson(
+        '$quran/page/$page/editions/quran-uthmani,bn.bengali');
+    return json['data'] as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> calendarMonth(
+      String city, String country, int year, int month, int method) async {
+    final uri = Uri.parse('$aladhan/calendarByCity/$year/$month')
+        .replace(queryParameters: {
+      'city': city,
+      'country': country,
+      'method': '$method',
+    });
+    final json = await getJson(uri.toString());
     return json['data'] as List<dynamic>;
   }
 
@@ -276,20 +296,26 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int tab = 0;
 
+  void _goToTab(int index) => setState(() => tab = index);
+
   @override
   Widget build(BuildContext context) {
     final labels = [
       tr(context, 'হোম', 'Home', 'الرئيسية'),
       tr(context, 'কুরআন', 'Quran', 'القرآن'),
+      tr(context, 'মুসহাফ', 'Mushaf', 'المصحف'),
       tr(context, 'নামাজ', 'Prayer', 'الصلاة'),
+      tr(context, 'ক্যালেন্ডার', 'Calendar', 'التقويم'),
       tr(context, 'রমজান', 'Ramadan', 'رمضان'),
       tr(context, 'দোয়া', 'Duas', 'الأدعية'),
       tr(context, 'সেটিংস', 'Settings', 'الإعدادات'),
     ];
     final pages = [
-      const HomePage(),
+      HomePage(onNavigate: _goToTab),
       const QuranPage(),
+      const MushafPage(),
       const PrayerPage(),
+      const HijriCalendarPage(),
       const RamadanPage(),
       const DuaPage(),
       SettingsPage(locale: widget.locale, onLocale: widget.onLocale),
@@ -300,7 +326,7 @@ class _AppShellState extends State<AppShell> {
             style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'Language',
+            tooltip: tr(context, 'ভাষা', 'Language', 'اللغة'),
             icon: const Icon(Icons.translate),
             onSelected: widget.onLocale,
             itemBuilder: (_) => const [
@@ -314,14 +340,17 @@ class _AppShellState extends State<AppShell> {
       body: IndexedStack(index: tab, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
-        onDestinationSelected: (value) => setState(() => tab = value),
+        onDestinationSelected: _goToTab,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: List.generate(
           labels.length,
           (i) => NavigationDestination(
             icon: Icon([
               Icons.home_rounded,
               Icons.menu_book_rounded,
+              Icons.auto_stories_rounded,
               Icons.mosque_rounded,
+              Icons.calendar_month_rounded,
               Icons.nights_stay_rounded,
               Icons.favorite_rounded,
               Icons.settings_rounded,
@@ -335,66 +364,77 @@ class _AppShellState extends State<AppShell> {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  final ValueChanged<int> onNavigate;
+  const HomePage({super.key, required this.onNavigate});
 
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: const Color(0xFFDDEFE2),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.mosque_rounded, size: 46, color: green),
-                const SizedBox(height: 12),
-                Text(
-                  tr(context, 'আসসালামু আলাইকুম', 'Assalamu Alaikum',
-                      'السلام عليكم'),
-                  style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: darkGreen),
-                ),
-                const SizedBox(height: 8),
-                Text(tr(context, 'আপনার দৈনন্দিন ইসলামিক সঙ্গী।',
-                    'Your daily Islamic companion.', 'رفيقك الإسلامي اليومي.')),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final items = [
+      (Icons.menu_book_rounded, 'কুরআন মাজিদ', 'Quran', 'القرآن', 'আরবি ও বাংলা অর্থসহ কুরআন', 'Quran with Arabic and Bengali meaning', 'القرآن مع المعنى البنغالي', 1),
+      (Icons.auto_stories_rounded, 'হাফিজি কুরআন', 'Mushaf', 'المصحف', 'পৃষ্ঠা অনুযায়ী কুরআন পাঠ', 'Page-by-page Quran reading', 'قراءة القرآن صفحة بصفحة', 2),
+      (Icons.volume_up_rounded, 'তিলাওয়াত', 'Recitation', 'التلاوة', 'মিশারি আল-আফাসির তিলাওয়াত', 'Recitation by Mishary Alafasy', 'تلاوة مشاري العفاسي', 1),
+      (Icons.access_time_rounded, 'নামাজের সময়', 'Prayer times', 'مواقيت الصلاة', 'শহর অনুযায়ী নামাজের সময়', 'Prayer timetable by city', 'مواقيت الصلاة حسب المدينة', 3),
+      (Icons.calendar_month_rounded, 'ইসলামিক ক্যালেন্ডার', 'Islamic calendar', 'التقويم الهجري', 'হিজরি তারিখ ও ১২ মাস', 'Hijri dates and 12 months', 'التواريخ الهجرية والأشهر الاثنا عشر', 4),
+      (Icons.notifications_active_rounded, 'আজান রিমাইন্ডার', 'Prayer reminders', 'تنبيهات الصلاة', 'প্রতিদিন নামাজের নোটিফিকেশন', 'Daily prayer-time notifications', 'تنبيهات يومية لمواقيت الصلاة', 3),
+      (Icons.nights_stay_rounded, 'রমজান ক্যালেন্ডার', 'Ramadan calendar', 'تقويم رمضان', 'সেহরি ও ইফতারের সময়', 'Sehri and Iftar times', 'مواقيت السحور والإفطار', 5),
+      (Icons.favorite_rounded, 'দোয়া', 'Duas', 'الأدعية', 'কুরআনের দোয়া ও রেফারেন্স', 'Quranic supplications and references', 'أدعية قرآنية ومراجعها', 6),
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: const Color(0xFFDDEFE2),
+            borderRadius: BorderRadius.circular(22),
           ),
-          const SizedBox(height: 18),
-          Text(tr(context, 'অ্যাপের সুবিধা', 'App features', 'مميزات التطبيق'),
-              style:
-                  const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          for (final item in [
-            (Icons.menu_book, 'কুরআন মাজিদ', 'Quran with Arabic and Bengali meaning'),
-            (Icons.volume_up, 'তিলাওয়াত', 'Listen to verse-by-verse recitation'),
-            (Icons.access_time, 'নামাজের সময়', 'Prayer timetable by city and method'),
-            (Icons.notifications_active, 'আজান রিমাইন্ডার', 'Daily prayer notifications'),
-            (Icons.calendar_month, 'রমজান ক্যালেন্ডার', 'Sehri end and Iftar times'),
-            (Icons.favorite, 'দোয়া', 'Quranic supplications with references'),
-          ])
-            Card(
-              child: ListTile(
-                leading: Icon(item.$1, color: green),
-                title: Text(item.$2),
-                subtitle: Text(item.$3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.mosque_rounded, size: 46, color: green),
+              const SizedBox(height: 12),
+              Text(
+                tr(context, 'আসসালামু আলাইকুম', 'Assalamu Alaikum',
+                    'السلام عليكم'),
+                style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: darkGreen),
               ),
-            ),
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text(
-              'Prayer times are calculated estimates. Confirm with your local mosque or trusted authority.',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
+              const SizedBox(height: 8),
+              Text(tr(context, 'আপনার দৈনন্দিন ইসলামিক সঙ্গী।',
+                  'Your daily Islamic companion.', 'رفيقك الإسلامي اليومي.')),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(tr(context, 'অ্যাপের সুবিধা', 'App features', 'مميزات التطبيق'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        for (final item in items)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+              leading: Icon(item.$1, color: green, size: 28),
+              title: Text(tr(context, item.$2, item.$3, item.$4),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr(context, item.$5, item.$6, item.$7)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onNavigate(item.$4),
             ),
           ),
-        ],
-      );
+        const Padding(
+          padding: EdgeInsets.all(8),
+          child: Text(
+            'Prayer times are calculated estimates. Confirm with your local mosque or trusted authority.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class QuranPage extends StatefulWidget {
@@ -502,7 +542,7 @@ class _SurahPageState extends State<SurahPage> {
       final url =
           'https://cdn.islamic.network/quran/audio/64/ar.alafasy/$globalNumber.mp3';
       await player.setUrl(url);
-      await player.play();
+      unawaited(player.play());
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -550,8 +590,18 @@ class _SurahPageState extends State<SurahPage> {
             final trAyahs = transliteration['ayahs'] as List<dynamic>;
             return Column(
               children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(14, 2, 14, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Reciter: Mishary Rashid Alafasy • Play, pause and stop each verse',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ),
+                ),
                 SwitchListTile(
-                  title: const Text('Show pronunciation (Latin transliteration)'),
+                  title: const Text('Show transliteration (Latin script)'),
                   value: showPronunciation,
                   onChanged: (v) => setState(() => showPronunciation = v),
                 ),
@@ -592,10 +642,28 @@ class _SurahPageState extends State<SurahPage> {
                                     ),
                                     onPressed: () => playAyah(globalNumber),
                                   ),
+                                  if (playingAyah == globalNumber)
+                                    IconButton(
+                                      tooltip: player.playing ? 'Pause audio' : 'Resume audio',
+                                      icon: Icon(player.playing
+                                          ? Icons.pause_circle_filled
+                                          : Icons.play_circle_outline),
+                                      onPressed: () async {
+                                        if (player.playing) {
+                                          await player.pause();
+                                        } else {
+                                          await player.play();
+                                        }
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
                                   IconButton(
                                     tooltip: 'Stop audio',
                                     icon: const Icon(Icons.stop_circle_outlined),
-                                    onPressed: () => player.stop(),
+                                    onPressed: () async {
+                                      await player.stop();
+                                      if (mounted) setState(() => playingAyah = null);
+                                    },
                                   ),
                                 ],
                               ),
@@ -635,6 +703,419 @@ class _SurahPageState extends State<SurahPage> {
           },
         ),
       );
+}
+
+
+class MushafPage extends StatefulWidget {
+  const MushafPage({super.key});
+
+  @override
+  State<MushafPage> createState() => _MushafPageState();
+}
+
+class _MushafPageState extends State<MushafPage> {
+  int page = 1;
+  late Future<List<dynamic>> future = Api.mushafPage(page);
+
+  void _loadPage(int value) {
+    final next = value.clamp(1, 604).toInt();
+    setState(() {
+      page = next;
+      future = Api.mushafPage(page);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous page',
+                  onPressed: page > 1 ? () => _loadPage(page - 1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      'Mushaf page $page / 604',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next page',
+                  onPressed: page < 604 ? () => _loadPage(page + 1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                IconButton(
+                  tooltip: 'Go to page',
+                  onPressed: () async {
+                    final controller = TextEditingController(text: '$page');
+                    final chosen = await showDialog<int>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Go to Mushaf page'),
+                        content: TextField(
+                          controller: controller,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              hintText: 'Enter page 1–604'),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () {
+                              final value = int.tryParse(controller.text);
+                              if (value != null && value >= 1 && value <= 604) {
+                                Navigator.pop(dialogContext, value);
+                              }
+                            },
+                            child: const Text('Open'),
+                          ),
+                        ],
+                      ),
+                    );
+                    controller.dispose();
+                    if (chosen != null) _loadPage(chosen);
+                  },
+                  icon: const Icon(Icons.grid_view_rounded),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Text(
+              'Page-based Quran reading • Madani pagination (604 pages). This is text layout, not a scanned 15-line printed Mushaf page.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: Colors.black54),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<dynamic>>(
+              future: future,
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return ErrorPanel(
+                    message:
+                        'Mushaf page could not load. Check internet and retry.',
+                    onRetry: () => _loadPage(page),
+                  );
+                }
+                if (!snap.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final editions = snap.data!;
+                final arabic = editions.firstWhere(
+                    (e) => e['edition']['identifier'] == 'quran-uthmani');
+                final bengali = editions.firstWhere(
+                    (e) => e['edition']['identifier'] == 'bn.bengali');
+                final arAyahs = arabic['ayahs'] as List<dynamic>;
+                final bnAyahs = bengali['ayahs'] as List<dynamic>;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+                  children: [
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          children: [
+                            const Text('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(
+                                    fontSize: 23,
+                                    color: darkGreen,
+                                    height: 1.8)),
+                            const Divider(),
+                            for (var i = 0; i < arAyahs.length; i++) ...[
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      '${arAyahs[i]['text']} ۞',
+                                      textDirection: TextDirection.rtl,
+                                      textAlign: TextAlign.justify,
+                                      style: const TextStyle(
+                                          fontSize: 25,
+                                          height: 2.0,
+                                          color: darkGreen),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${bnAyahs[i]['text']}  (${arAyahs[i]['numberInSurah']})',
+                                      textAlign: TextAlign.start,
+                                      style: const TextStyle(
+                                          fontSize: 14,
+                                          height: 1.6,
+                                          color: Colors.black87),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (i != arAyahs.length - 1)
+                                const Divider(height: 1),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed:
+                                page > 1 ? () => _loadPage(page - 1) : null,
+                            icon: const Icon(Icons.arrow_back),
+                            label: const Text('Previous'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed:
+                                page < 604 ? () => _loadPage(page + 1) : null,
+                            icon: const Icon(Icons.arrow_forward),
+                            label: const Text('Next page'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      );
+}
+
+class HijriCalendarPage extends StatefulWidget {
+  const HijriCalendarPage({super.key});
+
+  @override
+  State<HijriCalendarPage> createState() => _HijriCalendarPageState();
+}
+
+class _HijriCalendarPageState extends State<HijriCalendarPage> {
+  DateTime shownMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  final city = TextEditingController(text: 'Dhaka');
+  final country = TextEditingController(text: 'Bangladesh');
+  late Future<List<dynamic>> future = Api.calendarMonth(
+      'Dhaka', 'Bangladesh', shownMonth.year, shownMonth.month, 1);
+
+  static const weekdays = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+
+  void _changeMonth(int delta) {
+    final next = DateTime(shownMonth.year, shownMonth.month + delta);
+    setState(() {
+      shownMonth = next;
+      future = Api.calendarMonth(city.text.trim(), country.text.trim(),
+          shownMonth.year, shownMonth.month, 1);
+    });
+  }
+
+  String _monthName(int month) => const [
+        'Muharram', 'Safar', 'Rabi al-Awwal', 'Rabi al-Thani',
+        'Jumada al-Awwal', 'Jumada al-Thani', 'Rajab', 'Shaban',
+        'Ramadan', 'Shawwal', 'Dhul Qadah', 'Dhul Hijjah'
+      ][month - 1];
+
+  @override
+  void dispose() {
+    city.dispose();
+    country.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
+        future: future,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return ErrorPanel(
+              message:
+                  'Hijri calendar could not load. Check internet and location.',
+              onRetry: () => setState(() => future = Api.calendarMonth(
+                  city.text.trim(), country.text.trim(),
+                  shownMonth.year, shownMonth.month, 1)),
+            );
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final days = snap.data!;
+          final byDay = <int, dynamic>{};
+          for (final item in days) {
+            final day = int.tryParse(
+                    '${item['date']['gregorian']['day']}') ??
+                0;
+            if (day > 0) byDay[day] = item;
+          }
+          final firstWeekday = DateTime(shownMonth.year, shownMonth.month, 1)
+              .weekday; // Monday=1 ... Sunday=7
+          final saturdayFirstOffset = (firstWeekday + 1) % 7;
+          final count = DateUtils.getDaysInMonth(
+              shownMonth.year, shownMonth.month);
+          final cells = <Widget>[
+            for (var i = 0; i < saturdayFirstOffset; i++)
+              const SizedBox.shrink(),
+            for (var day = 1; day <= count; day++)
+              _calendarCell(day, byDay[day]),
+          ];
+          final hijriToday = days.isNotEmpty ? days.first['date']['hijri'] : null;
+          return ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: () => _changeMonth(-1),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Expanded(
+                            child: Text(
+                              '${_gregorianMonth(shownMonth.month)} ${shownMonth.year}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => _changeMonth(1),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      ),
+                      if (hijriToday != null)
+                        Text(
+                          'Hijri month data: ${hijriToday['month']['en']} ${hijriToday['year']} AH',
+                          style: const TextStyle(color: darkGreen),
+                        ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          for (final day in weekdays)
+                            Expanded(
+                              child: Center(
+                                child: Text(day,
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      GridView.count(
+                        crossAxisCount: 7,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 5,
+                        crossAxisSpacing: 5,
+                        childAspectRatio: 0.82,
+                        children: cells,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text('Hijri months',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Card(
+                child: Column(
+                  children: [
+                    for (var month = 1; month <= 12; month++)
+                      ListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 15,
+                          child: Text('$month'),
+                        ),
+                        title: Text(_monthName(month)),
+                        subtitle: Text('Hijri month $month of 12'),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: city,
+                decoration: const InputDecoration(labelText: 'City'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: country,
+                decoration: const InputDecoration(labelText: 'Country'),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => setState(() => future = Api.calendarMonth(
+                    city.text.trim(), country.text.trim(),
+                    shownMonth.year, shownMonth.month, 1)),
+                child: const Text('Update calendar location'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'Hijri dates can vary by local moon sighting. Confirm religious dates with your local authority.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+  Widget _calendarCell(int day, dynamic item) {
+    final hijri = item?['date']?['hijri'];
+    final hijriDay = hijri?['day']?.toString() ?? '';
+    final isToday = shownMonth.year == DateTime.now().year &&
+        shownMonth.month == DateTime.now().month &&
+        day == DateTime.now().day;
+    return Container(
+      decoration: BoxDecoration(
+        color: isToday ? const Color(0xFFDDEFE2) : Colors.white,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+            color: isToday ? green : const Color(0xFFE2E8E3)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text('$day',
+              style: TextStyle(
+                  fontWeight: isToday ? FontWeight.bold : FontWeight.w500)),
+          const SizedBox(height: 2),
+          Text(hijriDay,
+              style: const TextStyle(fontSize: 10, color: green)),
+        ],
+      ),
+    );
+  }
+
+  String _gregorianMonth(int month) => const [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ][month - 1];
 }
 
 class PrayerPage extends StatefulWidget {
