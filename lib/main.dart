@@ -68,6 +68,8 @@ class PrayerNotifications {
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time,
     );
   }
@@ -145,19 +147,19 @@ class Api {
       final list = result['data'] as List<dynamic>;
       for (final item in list) {
         final hijri = item['date']['hijri'];
-        if ('${hijri['month']['number']}' == '9') {
+        if ("${hijri['month']['number']}" == '9') {
           final g = item['date']['gregorian'];
           final date = DateTime(
-            int.parse('${g['year']}'),
-            int.parse('${g['month']['number']}'),
-            int.parse('${g['day']}'),
+            int.parse("${g['year']}"),
+            int.parse("${g['month']['number']}"),
+            int.parse("${g['day']}"),
           );
           if (!date.isBefore(DateTime(now.year, now.month, now.day))) {
             days.add({
               'date': date,
-              'hijriDay': '${hijri['day']}',
-              'fajr': '${item['timings']['Fajr']}'.split(' ').first,
-              'maghrib': '${item['timings']['Maghrib']}'.split(' ').first,
+              'hijriDay': "${hijri['day']}",
+              'fajr': "${item['timings']['Fajr']}".split(' ').first,
+              'maghrib': "${item['timings']['Maghrib']}".split(' ').first,
             });
           }
         }
@@ -433,9 +435,9 @@ class _QuranPageState extends State<QuranPage> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final filtered = snap.data!.where((s) {
-                  return '${s['englishName']}'.toLowerCase().contains(query) ||
-                      '${s['name']}'.contains(query) ||
-                      '${s['number']}'.contains(query);
+                  return "${s['englishName']}".toLowerCase().contains(query) ||
+                      "${s['name']}".contains(query) ||
+                      "${s['number']}".contains(query);
                 }).toList();
                 return ListView.builder(
                   padding: const EdgeInsets.all(10),
@@ -446,21 +448,21 @@ class _QuranPageState extends State<QuranPage> {
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: const Color(0xFFDDEFE2),
-                          child: Text('${s['number']}'),
+                          child: Text("${s['number']}"),
                         ),
-                        title: Text('${s['englishName']}',
+                        title: Text("${s['englishName']}",
                             style:
                                 const TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text(
                             '${s['englishNameTranslation']} • ${s['numberOfAyahs']} ayahs'),
-                        trailing: Text('${s['name']}',
+                        trailing: Text("${s['name']}",
                             style: const TextStyle(fontSize: 20)),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => SurahPage(
                               number: s['number'] as int,
-                              name: '${s['englishName']}',
+                              name: "${s['englishName']}",
                             ),
                           ),
                         ),
@@ -561,7 +563,7 @@ class _SurahPageState extends State<SurahPage> {
                       final ar = arAyahs[i];
                       final bn = bnAyahs[i];
                       final latin = trAyahs.length > i
-                          ? '${trAyahs[i]['text']}'
+                          ? "${trAyahs[i]['text']}"
                           : '';
                       final globalNumber = ar['number'] as int;
                       return Card(
@@ -572,4 +574,546 @@ class _SurahPageState extends State<SurahPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Row(
-                                
+                                children: [
+                                  CircleAvatar(
+                                    radius: 15,
+                                    child: Text("${ar['numberInSurah']}"),
+                                  ),
+                                  const Spacer(),
+                                  IconButton(
+                                    tooltip: 'Play recitation',
+                                    icon: Icon(
+                                      playingAyah == globalNumber &&
+                                              loadingAudio
+                                          ? Icons.hourglass_top
+                                          : Icons.play_circle_fill,
+                                      color: green,
+                                      size: 30,
+                                    ),
+                                    onPressed: () => playAyah(globalNumber),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Stop audio',
+                                    icon: const Icon(Icons.stop_circle_outlined),
+                                    onPressed: () => player.stop(),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                "${ar['text']}",
+                                textAlign: TextAlign.right,
+                                textDirection: TextDirection.rtl,
+                                style: const TextStyle(
+                                  fontSize: 27,
+                                  height: 1.9,
+                                  color: darkGreen,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text("${bn['text']}",
+                                  style: const TextStyle(
+                                      fontSize: 16, height: 1.7)),
+                              if (showPronunciation && latin.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  latin,
+                                  style: const TextStyle(
+                                      color: Colors.black54,
+                                      fontStyle: FontStyle.italic,
+                                      height: 1.5),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+}
+
+class PrayerPage extends StatefulWidget {
+  const PrayerPage({super.key});
+
+  @override
+  State<PrayerPage> createState() => _PrayerPageState();
+}
+
+class _PrayerPageState extends State<PrayerPage> {
+  final city = TextEditingController(text: 'Dhaka');
+  final country = TextEditingController(text: 'Bangladesh');
+  int method = 1;
+  late Future<Map<String, dynamic>> future =
+      Api.prayerByCity('Dhaka', 'Bangladesh', method, DateTime.now());
+
+  final prayerIds = const {
+    'Fajr': 101,
+    'Dhuhr': 102,
+    'Asr': 103,
+    'Maghrib': 104,
+    'Isha': 105,
+  };
+
+  @override
+  void dispose() {
+    city.dispose();
+    country.dispose();
+    super.dispose();
+  }
+
+  Future<void> scheduleAll(Map<String, dynamic> timings) async {
+    await PrayerNotifications.requestPermission();
+    for (final entry in prayerIds.entries) {
+      await PrayerNotifications.scheduleDaily(
+          entry.key, "${timings[entry.key]}".split(' ').first, entry.value);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Daily prayer reminders have been scheduled.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+        future: future,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return ErrorPanel(
+              message:
+                  'Prayer times could not load. Check the city, country and internet.',
+              onRetry: () => setState(() => future = Api.prayerByCity(
+                  city.text.trim(),
+                  country.text.trim(),
+                  method,
+                  DateTime.now())),
+            );
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final data = snap.data!;
+          final timings = data['timings'] as Map<String, dynamic>;
+          final hijri = data['date']['hijri'];
+          final names = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+          return ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.location_on, color: green, size: 28),
+                      Text('${city.text}, ${country.text}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 18)),
+                      const SizedBox(height: 5),
+                      Text(
+                          '${hijri['day']} ${hijri['month']['en']} ${hijri['year']} AH'),
+                      Text('Calculation method: $method',
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.black54)),
+                    ],
+                  ),
+                ),
+              ),
+              for (final name in names)
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      name == 'Sunrise' ? Icons.wb_sunny_outlined : Icons.access_time,
+                      color: green,
+                    ),
+                    title: Text(name),
+                    trailing: Text(
+                      "${timings[name]}".split(' ').first,
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              FilledButton.icon(
+                onPressed: () => scheduleAll(timings),
+                icon: const Icon(Icons.notifications_active),
+                label: const Text('Enable daily prayer reminders'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  for (final id in prayerIds.values) {
+                    await PrayerNotifications.cancel(id);
+                  }
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Reminders cancelled.')));
+                  }
+                },
+                icon: const Icon(Icons.notifications_off),
+                label: const Text('Cancel reminders'),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: city,
+                decoration: const InputDecoration(labelText: 'City'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: country,
+                decoration: const InputDecoration(labelText: 'Country'),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                value: method,
+                decoration:
+                    const InputDecoration(labelText: 'Calculation method'),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Karachi')),
+                  DropdownMenuItem(value: 3, child: Text('Muslim World League')),
+                  DropdownMenuItem(value: 4, child: Text('Umm Al-Qura')),
+                  DropdownMenuItem(value: 5, child: Text('Egyptian')),
+                  DropdownMenuItem(value: 2, child: Text('ISNA')),
+                ],
+                onChanged: (v) => setState(() => method = v ?? 1),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => setState(() => future = Api.prayerByCity(
+                    city.text.trim(),
+                    country.text.trim(),
+                    method,
+                    DateTime.now())),
+                child: const Text('Update prayer times'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'Prayer calculations can differ from local mosque or government timetables. Check your local authority. Notifications are reminders, not a recorded Azan audio.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+}
+
+class RamadanPage extends StatefulWidget {
+  const RamadanPage({super.key});
+
+  @override
+  State<RamadanPage> createState() => _RamadanPageState();
+}
+
+class _RamadanPageState extends State<RamadanPage> {
+  final city = TextEditingController(text: 'Dhaka');
+  final country = TextEditingController(text: 'Bangladesh');
+  late Future<List<Map<String, dynamic>>> future =
+      Api.upcomingRamadan('Dhaka', 'Bangladesh', 1);
+
+  @override
+  void dispose() {
+    city.dispose();
+    country.dispose();
+    super.dispose();
+  }
+
+  String dateLabel(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+        future: future,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return ErrorPanel(
+              message:
+                  'Ramadan calendar could not load. Please check internet and location.',
+              onRetry: () => setState(() => future = Api.upcomingRamadan(
+                  city.text.trim(), country.text.trim(), 1)),
+            );
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final days = snap.data!;
+          return ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.nights_stay, color: green, size: 42),
+                      const SizedBox(height: 8),
+                      const Text('Upcoming Ramadan calendar',
+                          style: TextStyle(
+                              fontSize: 19, fontWeight: FontWeight.bold)),
+                      Text('${city.text}, ${country.text}'),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Sehri ends at Fajr • Iftar begins at Maghrib',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (days.isEmpty)
+                const Card(
+                  child: ListTile(
+                    title: Text('Ramadan dates not found in the returned period.'),
+                    subtitle: Text('Try again later or check the selected city.'),
+                  ),
+                ),
+              for (final day in days)
+                Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: const Color(0xFFDDEFE2),
+                      child: Text("${day['hijriDay']}"),
+                    ),
+                    title: Text('Ramadan ${day['hijriDay']}'),
+                    subtitle: Text(dateLabel(day['date'] as DateTime)),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('Sehri ${day['fajr']}'),
+                        Text('Iftar ${day['maghrib']}'),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: city,
+                decoration: const InputDecoration(labelText: 'City'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: country,
+                decoration: const InputDecoration(labelText: 'Country'),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => setState(() => future =
+                    Api.upcomingRamadan(city.text.trim(), country.text.trim(), 1)),
+                child: const Text('Update Ramadan location'),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'The timetable is calculated from the selected method and may differ by local moon-sighting and mosque decisions. Confirm Sehri and Iftar times locally.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+}
+
+class DuaItem {
+  final String title;
+  final int surah;
+  final int ayah;
+  const DuaItem(this.title, this.surah, this.ayah);
+}
+
+class DuaPage extends StatelessWidget {
+  const DuaPage({super.key});
+
+  static const items = [
+    DuaItem('Our Lord, give us good in this world and the Hereafter', 2, 201),
+    DuaItem('Our Lord, do not let our hearts deviate', 3, 8),
+    DuaItem('Our Lord, we have believed, so forgive us', 3, 16),
+    DuaItem('Our Lord, we have wronged ourselves', 7, 23),
+    DuaItem('My Lord, make me an establisher of prayer', 14, 40),
+    DuaItem('My Lord, expand for me my chest', 20, 25),
+    DuaItem('Our Lord, grant us from our spouses and offspring comfort', 25, 74),
+    DuaItem('Our Lord, perfect for us our light and forgive us', 66, 8),
+  ];
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.menu_book, color: green),
+              title: Text('Quranic duas'),
+              subtitle: Text(
+                  'Each Arabic text and Bengali meaning is loaded from the Quran text service and shown with its Surah and Ayah reference.'),
+            ),
+          ),
+          for (final item in items)
+            DuaCard(item: item),
+        ],
+      );
+}
+
+class DuaCard extends StatefulWidget {
+  final DuaItem item;
+  const DuaCard({super.key, required this.item});
+
+  @override
+  State<DuaCard> createState() => _DuaCardState();
+}
+
+class _DuaCardState extends State<DuaCard> {
+  late Future<List<dynamic>> future = Api.getJson(
+    '${Api.quran}/ayah/${widget.item.surah}:${widget.item.ayah}/editions/quran-uthmani,bn.bengali',
+  ).then((json) => json['data'] as List<dynamic>);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
+        future: future,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Card(
+              child: ListTile(
+                title: Text(widget.item.title),
+                subtitle: Text(
+                    'Quran ${widget.item.surah}:${widget.item.ayah} • Could not load text'),
+              ),
+            );
+          }
+          if (!snap.hasData) {
+            return const Card(
+              child: Padding(
+                padding: EdgeInsets.all(18),
+                child: LinearProgressIndicator(),
+              ),
+            );
+          }
+          final ar = snap.data!.firstWhere(
+              (e) => e['edition']['identifier'] == 'quran-uthmani');
+          final bn = snap.data!.firstWhere(
+              (e) => e['edition']['identifier'] == 'bn.bengali');
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(widget.item.title,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text(
+                    "${ar['text']}",
+                    textAlign: TextAlign.right,
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                        fontSize: 24, height: 1.8, color: darkGreen),
+                  ),
+                  const SizedBox(height: 8),
+                  Text("${bn['text']}",
+                      style: const TextStyle(fontSize: 15, height: 1.6)),
+                  const SizedBox(height: 8),
+                  Text('Quran ${widget.item.surah}:${widget.item.ayah}',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.black54)),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class SettingsPage extends StatelessWidget {
+  final Locale locale;
+  final ValueChanged<String> onLocale;
+  const SettingsPage(
+      {super.key, required this.locale, required this.onLocale});
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.language, color: green),
+              title: Text('App language'),
+              subtitle: Text(
+                  'The first launch follows your phone language. You can change it here.'),
+            ),
+          ),
+          RadioListTile<String>(
+            value: 'bn',
+            groupValue: locale.languageCode,
+            title: const Text('বাংলা'),
+            onChanged: (v) {
+              if (v != null) onLocale(v);
+            },
+          ),
+          RadioListTile<String>(
+            value: 'en',
+            groupValue: locale.languageCode,
+            title: const Text('English'),
+            onChanged: (v) {
+              if (v != null) onLocale(v);
+            },
+          ),
+          RadioListTile<String>(
+            value: 'ar',
+            groupValue: locale.languageCode,
+            title: const Text('العربية'),
+            onChanged: (v) {
+              if (v != null) onLocale(v);
+            },
+          ),
+          const Divider(),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.privacy_tip_outlined, color: green),
+              title: Text('Privacy'),
+              subtitle: Text(
+                  'No account, ads, analytics SDK or paid subscription is included. Internet is used to load Quran, audio and prayer data.'),
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.info_outline, color: green),
+              title: Text('Important note'),
+              subtitle: Text(
+                  'Prayer times are estimates. Quran translations and audio are provided by third-party services; attribution and current redistribution terms should be checked before public release.'),
+            ),
+          ),
+        ],
+      );
+}
+
+class ErrorPanel extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  const ErrorPanel({super.key, required this.message, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 44, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center),
+              if (onRetry != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Try again'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+}
